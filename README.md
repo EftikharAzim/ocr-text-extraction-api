@@ -4,8 +4,17 @@ A serverless REST API built with FastAPI and deployed on Google Cloud Run that e
 
 ## 🚀 Live Demo
 
-**API Endpoint:** `https://ocr-api-617924389427.us-central1.run.app/`
-**Interactive Documentation:** `https://ocr-api-617924389427.us-central1.run.app/docs`
+**API Endpoint:** 
+```bash
+https://ocr-api-617924389427.us-central1.run.app/
+```
+
+**Interactive Documentation:** 
+```bash
+https://ocr-api-617924389427.us-central1.run.app/docs
+```
+
+**Quick Test**
 
 ```bash
 curl -X POST -F "image=@test_image.jpg" https://ocr-api-617924389427.us-central1.run.app/extract-text
