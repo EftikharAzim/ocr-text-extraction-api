@@ -1,0 +1,167 @@
+# Python
+# Byte-compiled / optimized / DLL files
+__pycache__/__pycache__/
+*.py[cod]*.py[cod]
+*$py.class*$py.class
+*.so*.so
+.Python
+build/
+
+# C extensions
+develop-eggs/*.so
+dist/
+downloads/
+
+# Distribution / packaging
+eggs/.Python
+.eggs/build/
+lib/develop-eggs/
+lib64/dist/
+parts/downloads/
+sdist/eggs/
+var/.eggs/
+wheels/lib/
+pip-wheel-metadata/lib64/
+share/python-wheels/parts/
+*.egg-info/sdist/
+.installed.cfgvar/
+*.eggwheels/
+MANIFESTshare/python-wheels/
+*.egg-info/
+
+# Virtual Environment
+.installed.cfg
+venv/*.egg-info/
+env/MANIFEST
+ENV/
+env.bak/# Virtual Environments
+venv.bak/.env
+.venv/.venv
+env/
+
+# PyCharm
+venv/
+.idea/
+virtualenv/
+
+# VS Code
+.vscode/
+
+# IDE / Editor specific files
+*.code-workspace.vscode/
+.idea/
+
+# Jupyter Notebook
+*.swp
+.ipynb_checkpoints/
+*.swo
+*~
+
+# PyTest
+.pytest_cache/
+
+# macOS
+.coverage.DS_Store
+.coverage.*.DS_Store?
+htmlcov/
+._*
+.tox/.Spotlight-V100
+.nox/.Trashes
+coverage.xmlehthumbs.db
+*.coverThumbs.db
+*.log
+
+# Log files
+logs/
+
+# Environment Variables
+.env*.log
+.env.localnpm-debug.log*
+.env.*.localyarn-debug.log*
+*.envyarn-error.log*
+
+# Logs
+# Runtime data
+logs/*.pyc
+*.log*.pyo
+*.log.**.pyd
+
+# OS
+# Test & Coverage
+.DS_Store.pytest_cache/
+.DS_Store?.coverage
+._*.coverage.*
+.Spotlight-V100htmlcov/
+.Trashes.tox/
+ehthumbs.db
+Thumbs.db
+
+# Google Cloud Credentials
+*.swpkey.json
+*.json
+*.swo*.json
+*~
+
+# Local environment configuration
+# Google Cloud.env.local
+.gcloudignore.env.*.local
+*.json!.env.example
+!package.json
+!tsconfig.json
+
+# Temporary files
+*.tmp
+!.env.example
+temp/
+tmp/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Documentation Build
+docs/_build/
+site/
+
+# MyPy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre
+.pyre/
+
+# Pytype
+.pytype/
+
+# Cython
+cython_debug/
+
+# IDEs
+*.sublime-project
+*.sublime-workspace
+.project
+.pydevproject
+.settings/
+
+# Distribution / Packaging
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+nosetests.xml
+test-results/
+pytest_cache/
+
+# Project Specific
+*.credentials.json
+service-account*.json
+*-key.json
+credentials/
+
+# Backup files
+*.bak
+*.backup
+*~
