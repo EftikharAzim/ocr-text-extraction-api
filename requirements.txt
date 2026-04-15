@@ -17,7 +17,7 @@ pydantic-settings==2.11.0
 slowapi==0.1.9
 
 # File Upload Handling
-python-multipart==0.0.20
+python-multipart==0.0.26
 
 # Image Processing
 Pillow==11.3.0
