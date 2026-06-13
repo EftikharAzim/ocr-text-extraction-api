@@ -1,167 +1,105 @@
-# Python
 # Byte-compiled / optimized / DLL files
-__pycache__/__pycache__/
-*.py[cod]*.py[cod]
-*$py.class*$py.class
-*.so*.so
-.Python
-build/
-
-# C extensions
-develop-eggs/*.so
-dist/
-downloads/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
 
 # Distribution / packaging
-eggs/.Python
-.eggs/build/
-lib/develop-eggs/
-lib64/dist/
-parts/downloads/
-sdist/eggs/
-var/.eggs/
-wheels/lib/
-pip-wheel-metadata/lib64/
-share/python-wheels/parts/
-*.egg-info/sdist/
-.installed.cfgvar/
-*.eggwheels/
-MANIFESTshare/python-wheels/
+.Python
+build/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
 *.egg-info/
-
-# Virtual Environment
 .installed.cfg
-venv/*.egg-info/
-env/MANIFEST
-ENV/
-env.bak/# Virtual Environments
-venv.bak/.env
-.venv/.venv
-env/
+*.egg
+MANIFEST
 
-# PyCharm
+# Virtual environments
 venv/
-.idea/
-virtualenv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
 
-# VS Code
+# IDEs / editors
+.idea/
 .vscode/
-
-# IDE / Editor specific files
-*.code-workspace.vscode/
-.idea/
-
-# Jupyter Notebook
+*.code-workspace
 *.swp
-.ipynb_checkpoints/
 *.swo
 *~
-
-# PyTest
-.pytest_cache/
-
-# macOS
-.coverage.DS_Store
-.coverage.*.DS_Store?
-htmlcov/
-._*
-.tox/.Spotlight-V100
-.nox/.Trashes
-coverage.xmlehthumbs.db
-*.coverThumbs.db
-*.log
-
-# Log files
-logs/
-
-# Environment Variables
-.env*.log
-.env.localnpm-debug.log*
-.env.*.localyarn-debug.log*
-*.envyarn-error.log*
-
-# Logs
-# Runtime data
-logs/*.pyc
-*.log*.pyo
-*.log.**.pyd
-
-# OS
-# Test & Coverage
-.DS_Store.pytest_cache/
-.DS_Store?.coverage
-._*.coverage.*
-.Spotlight-V100htmlcov/
-.Trashes.tox/
-ehthumbs.db
-Thumbs.db
-
-# Google Cloud Credentials
-*.swpkey.json
-*.json
-*.swo*.json
-*~
-
-# Local environment configuration
-# Google Cloud.env.local
-.gcloudignore.env.*.local
-*.json!.env.example
-!package.json
-!tsconfig.json
-
-# Temporary files
-*.tmp
-!.env.example
-temp/
-tmp/
-
-# Database
-*.db
-*.sqlite
-*.sqlite3
-
-# Documentation Build
-docs/_build/
-site/
-
-# MyPy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# Pyre
-.pyre/
-
-# Pytype
-.pytype/
-
-# Cython
-cython_debug/
-
-# IDEs
-*.sublime-project
-*.sublime-workspace
 .project
 .pydevproject
 .settings/
 
-# Distribution / Packaging
-.Python
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
 nosetests.xml
-test-results/
-pytest_cache/
 
-# Project Specific
-*.credentials.json
+# Type checkers
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Documentation build
+docs/_build/
+site/
+
+# --- Secrets: never commit these ---
+# Google Cloud service-account keys (any JSON), but keep example/config JSON.
+*.json
+!package.json
+!tsconfig.json
 service-account*.json
 *-key.json
 credentials/
 
-# Backup files
+# Environment files (keep the example committed)
+.env
+.env.*
+!.env.example
+
+# Backups / temp
 *.bak
 *.backup
-*~
+*.tmp
+temp/
+tmp/
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3

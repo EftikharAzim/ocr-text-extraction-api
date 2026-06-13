@@ -104,7 +104,7 @@ class TestOCRIntegration:
     def test_text_extraction_with_real_api(self, client, image_bytes_factory):
         """Test actual text extraction with valid Google Cloud credentials"""
         pytest.skip("Requires valid Google Cloud credentials and real API call")
-        
+
         # This test would look like:
         # image_bytes = image_bytes_factory('JPEG', size=(200, 50))
         # files = {"image": ("test.jpg", image_bytes, "image/jpeg")}
@@ -112,4 +112,3 @@ class TestOCRIntegration:
         # assert response.status_code == 200
         # data = response.json()
         # assert data["success"] is True
-

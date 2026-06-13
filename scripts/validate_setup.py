@@ -15,7 +15,7 @@ from logger import logger
 def validate_complete_setup():
     """
     Comprehensive validation of Google Cloud Vision API setup
-    
+
     Returns:
         bool: True if setup is complete and working
     """
@@ -26,7 +26,7 @@ def validate_complete_setup():
     logger.info("=" * 50)
     logger.info("Starting Google Cloud Vision API Setup Validation")
     logger.info("=" * 50)
-    
+
     logger.info("1. Checking GOOGLE_APPLICATION_CREDENTIALS environment variable...")
     creds_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
     if creds_path and os.path.exists(creds_path):
@@ -46,7 +46,7 @@ def validate_complete_setup():
     except Exception as e:
         logger.error(f"   ✗ Failed to create Vision client: {e}")
         return False
-    
+
     # Check 3: Can make API call?
     logger.info("\n3. Checking if Vision API can be called...")
     try:
@@ -59,7 +59,7 @@ def validate_complete_setup():
         else:
             with open(image_path, 'rb') as image_file:
                 content = image_file.read()
-            
+
             image = vision.Image(content=content)
             response = client.text_detection(image=image)
 
@@ -78,7 +78,7 @@ def validate_complete_setup():
                 logger.debug(f"   Sample: {full_text[:100]}...")
             else:
                 logger.warning("   ! No text detected in image (image may not contain text)")
-            
+
             checks_passed += 1
 
         # Check 5: Response structure
@@ -89,9 +89,9 @@ def validate_complete_setup():
         else:
             logger.error("   ✗ Response structure missing expected fields")
             return False
-    
+
     except FileNotFoundError:
-        logger.warning(f"   ! Image file not found, skipping real image test")
+        logger.warning("   ! Image file not found, skipping real image test")
         checks_passed += 2  # Skip checks 3 and 4
     except Exception as e:
         logger.error(f"   ✗ Error during API test: {e}", exc_info=True)

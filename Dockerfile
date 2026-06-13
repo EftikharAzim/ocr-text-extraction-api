@@ -27,6 +27,7 @@ COPY utils/ ./utils/
 COPY exceptions/ ./exceptions/
 COPY config/ ./config/
 COPY logger.py .
+COPY request_context.py .
 
 # Create non-root user for security
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
@@ -48,5 +49,8 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 # --host 0.0.0.0: Listen on all interfaces (required for Cloud Run)
 # --port: Uses PORT env var (defaults to 8080)
 # --workers: Uses WORKERS env var (defaults to 1, Cloud Run handles scaling)
+# --proxy-headers + --forwarded-allow-ips: trust X-Forwarded-For from the
+#   Cloud Run load balancer so per-IP rate limiting sees the real client IP,
+#   not the proxy's. Without this every client shares one rate-limit bucket.
 # --log-level info: Production logging level
-CMD sh -c "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080} --workers ${WORKERS:-1} --log-level info"
+CMD sh -c "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080} --workers ${WORKERS:-1} --proxy-headers --forwarded-allow-ips='*' --log-level info"

@@ -1,4 +1,1 @@
-"""Business logic services"""
-from .ocr_service import OCRService
-
-__all__ = ['OCRService']
+"""Business logic services."""

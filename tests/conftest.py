@@ -30,26 +30,36 @@ def client():
     """
     Provide a TestClient for the FastAPI app.
     Session-scoped to avoid recreating for each test.
+
+    The Vision client constructor is mocked so the suite runs without Google
+    credentials. OCR calls against this client return errors (HTTP 500),
+    which the endpoint tests already accept; mocked-OCR tests build their
+    own app (see test_batch.py / test_features.py).
     """
-    from main import app
-    return TestClient(app)
+    from unittest.mock import patch, MagicMock
+
+    with patch("services.ocr_service.vision.ImageAnnotatorClient", MagicMock()):
+        if 'main' in sys.modules:
+            del sys.modules['main']
+        from main import app
+        yield TestClient(app)
 
 
 @pytest.fixture
 def image_bytes_factory():
     """
     Factory fixture to create image bytes in various formats.
-    
+
     Usage:
         def test_something(image_bytes_factory):
             jpeg_bytes = image_bytes_factory("JPEG", size=(100, 100))
             png_bytes = image_bytes_factory("PNG")
-    
+
     Args:
         fmt: Image format (JPEG, PNG, GIF, etc.)
         size: Tuple of (width, height), default (10, 10)
         color: Color name or RGB tuple, default "white"
-    
+
     Returns:
         bytes: Image data in the specified format
     """
@@ -59,6 +69,5 @@ def image_bytes_factory():
         img.save(buffer, format=fmt)
         buffer.seek(0)
         return buffer.read()
-    
-    return _factory
 
+    return _factory

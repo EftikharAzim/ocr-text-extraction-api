@@ -1,15 +1,15 @@
 # OCR Image Text Extraction API
 
-A serverless REST API built with FastAPI and deployed on Google Cloud Run that extracts text from images using Google Cloud Vision API.
+A serverless REST API built with FastAPI and deployed on Google Cloud Run that extracts text from images and PDFs using Google Cloud Vision API.
 
 ## 🚀 Live Demo
 
-**API Endpoint:** 
+**API Endpoint:**
 ```bash
 https://ocr-api-617924389427.us-central1.run.app/
 ```
 
-**Interactive Documentation:** 
+**Interactive Documentation:**
 ```bash
 https://ocr-api-617924389427.us-central1.run.app/docs
 ```
@@ -20,17 +20,43 @@ https://ocr-api-617924389427.us-central1.run.app/docs
 curl -X POST -F "image=@test_image.jpg" https://ocr-api-617924389427.us-central1.run.app/extract-text
 ```
 
+> Note: the live demo may run an older revision until the latest version is redeployed.
+
 ---
 
 ## 📋 Features
 
 - **OCR Text Extraction** from JPG/JPEG/PNG/GIF images using Google Cloud Vision API
-- **Batch Processing** support for multiple images in a single request
-- **File Validation** with size limits (10MB) and format checking
-- **Rate Limiting** (10 requests per minute per IP)
-- **Performance Metrics** including confidence scores and processing time
-- **Error Handling** for invalid files, unsupported formats, and edge cases
-- **Production-Ready** deployment on Google Cloud Run with auto-scaling
+- **PDF Support** — extract per-page text from PDFs (first 5 pages, Vision sync limit)
+- **Extract from URL** — fetch and OCR a public image URL (with SSRF protection)
+- **Batch Processing** — up to 5 images per request, processed **concurrently**
+- **Detection Modes** — `document` (dense text) or `sparse` (signs, photos)
+- **Language Hints + Detection** — pass hints (`languages=en,bn`), get the detected language back
+- **Structured Output** — `detail=blocks` returns per-block text, confidence, and bounding boxes
+- **Text Cleanup** — optional Unicode fixing, de-hyphenation, whitespace normalization (`clean=true`)
+- **Image Metadata** — optional format/dimensions/EXIF info (`include_metadata=true`; GPS stripped by default for privacy)
+- **File Validation** — size limits (10MB), format checking, magic-byte verification
+- **Rate Limiting** — per-IP on every extraction endpoint (single and batch)
+- **API Key Auth (optional)** — set `API_KEYS` to require an `X-API-Key` header
+- **Observability** — request-ID correlation in logs, structured JSON logging (`LOG_FORMAT=json`), `/metrics` endpoint with latency and cache stats
+- **Non-blocking** — Vision calls run off the event loop; the server stays responsive under load
+- **Backpressure** — concurrent Vision calls are bounded per instance; bursts queue instead of stampeding the quota
+- **Redis-ready** — set `REDIS_URL` and both rate limiting and the OCR cache become shared across instances
+- **Versioned API** — `/v1/...` is canonical; unversioned paths remain as compatible aliases
+- **Request body guard** — oversized requests rejected by Content-Length before the body is parsed
+- **CI/CD** — GitHub Actions: lint + tests on every push, optional auto-deploy to Cloud Run
+
+---
+
+## 📐 Design Documentation
+
+Full design docs with architecture, flow, sequence, and data-model diagrams
+live in [`docs/`](docs/). Start with the [docs index](docs/README.md), or jump to:
+
+- [Architecture & design decisions](docs/01-architecture.md) — components, layering, deployment, and the "why" behind each choice
+- [Request flow](docs/02-request-flow.md) — flowchart + sequence diagrams per endpoint
+- [Data models](docs/03-data-models.md) — request/response shapes and error-code catalogue
+- [Module guide](docs/04-module-guide.md) — file-by-file map and dependency graph
 
 ---
 
@@ -43,129 +69,42 @@ curl -X POST -F "image=@test_image.jpg" https://ocr-api-617924389427.us-central1
 
 ---
 
-## 🏛️ Architecture Diagram
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                          Client Applications                             │
-│                    (Web Browser, Mobile App, CLI)                        │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │
-                                │ HTTP/HTTPS Requests
-                                │ (POST /extract-text, /extract-text/batch)
-                                ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        Google Cloud Run                                  │
-│  ┌───────────────────────────────────────────────────────────────────┐  │
-│  │                     FastAPI Application                           │  │
-│  │                                                                   │  │
-│  │  ┌─────────────┐  ┌──────────────┐  ┌────────────────────────┐  │  │
-│  │  │   Routes    │  │ Rate Limiter │  │   Error Handling       │  │  │
-│  │  │  (main.py)  │  │  (slowapi)   │  │  (Custom Exceptions)   │  │  │
-│  │  └──────┬──────┘  └──────┬───────┘  └───────────┬────────────┘  │  │
-│  │         │                 │                      │               │  │
-│  │         └─────────────────┼──────────────────────┘               │  │
-│  │                           ▼                                      │  │
-│  │  ┌────────────────────────────────────────────────────────────┐  │  │
-│  │  │              File Validator (utils/)                       │  │  │
-│  │  │  • Size Check (max 10MB)                                   │  │  │
-│  │  │  • Format Check (JPG/PNG/GIF)                              │  │  │
-│  │  │  • Content-Type Validation                                 │  │  │
-│  │  └─────────────────────────┬──────────────────────────────────┘  │  │
-│  │                            │                                     │  │
-│  │                            ▼                                     │  │
-│  │  ┌────────────────────────────────────────────────────────────┐  │  │
-│  │  │              OCR Service (services/)                       │  │  │
-│  │  │  • Image Processing                                        │  │  │
-│  │  │  • Caching (SHA256-based)                                  │  │  │
-│  │  │  • Confidence Calculation                                  │  │  │
-│  │  └─────────────────────────┬──────────────────────────────────┘  │  │
-│  │                            │                                     │  │
-│  │                            │ API Call                            │  │
-│  └────────────────────────────┼─────────────────────────────────────┘  │
-└─────────────────────────────────┼─────────────────────────────────────┘
-                                  │
-                                  ▼
-                    ┌──────────────────────────────┐
-                    │  Google Cloud Vision API     │
-                    │  • Text Detection            │
-                    │  • OCR Processing            │
-                    │  • Confidence Scoring        │
-                    └──────────────┬───────────────┘
-                                  │
-                                  │ JSON Response
-                                  ▼
-                    ┌──────────────────────────────┐
-                    │   Text Processing (utils/)   │
-                    │  • Text Cleanup (ftfy)       │
-                    │  • Unicode Normalization     │
-                    │  • Metadata Extraction       │
-                    └──────────────┬───────────────┘
-                                  │
-                                  │ Processed Result
-                                  ▼
-                    ┌──────────────────────────────┐
-                    │   Response Models (models/)  │
-                    │  • OCRResponse               │
-                    │  • BatchOCRResponse          │
-                    │  • ErrorResponse             │
-                    └──────────────┬───────────────┘
-                                  │
-                                  │ JSON Response
-                                  ▼
-                    ┌──────────────────────────────┐
-                    │      Client Application      │
-                    │  {                           │
-                    │    "success": true,          │
-                    │    "text": "...",            │
-                    │    "confidence": 0.95        │
-                    │  }                           │
-                    └──────────────────────────────┘
-
-Data Flow:
-─────────
-1. Client → FastAPI (Image Upload)
-2. FastAPI → File Validator (Size/Format Check)
-3. FastAPI → OCR Service (Process Image)
-4. OCR Service → Google Vision API (Extract Text)
-5. Vision API → Text Processing (Clean & Format)
-6. Text Processing → Response Models (Structure Data)
-7. Response Models → Client (JSON Response)
-
-Key Components:
-───────────────
-• Rate Limiting: 10 requests/minute per IP (slowapi)
-• File Validation: Max 10MB, JPG/PNG/GIF only
-• Caching: In-memory SHA256-based cache
-• Error Handling: Custom exceptions with detailed messages
-• Logging: Structured logging with request tracking
-```
-
----
-
 ## 📡 API Documentation
 
-### Health Check Endpoint
+**Versioning:** all extraction endpoints are served at `/v1/...` (canonical,
+shown in `/docs`) and at the unversioned paths below (kept as stable aliases
+for existing clients). New integrations should use `/v1`.
 
-**Endpoint:** `GET /`
+### `GET /` — Health Check
 
-**Response (200):**
 ```json
 {
   "status": "healthy",
   "service": "OCR Text Extraction API",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
 ```
 
-### Extract Text Endpoint
+### `GET /metrics` — Metrics
 
-**Endpoint:** `POST /extract-text`
+Per-instance request counts, average latency, cache hit/miss stats, and (truncated) per-API-key usage. Resets on restart.
 
-**Request:**
-- Method: `POST`
-- Content-Type: `multipart/form-data`
-- Body: Form field `image` with JPG/JPEG/PNG/GIF file (max 10MB)
+### `POST /extract-text` — Extract Text from an Image
+
+- Content-Type: `multipart/form-data`, form field `image` (JPG/JPEG/PNG/GIF, max 10MB)
+- Rate limited per IP (default 10/minute)
+
+**Query parameters** (all optional):
+
+| Param | Default | Description |
+|-------|---------|-------------|
+| `clean` | `false` | Clean the text: fix Unicode, de-hyphenate line breaks, collapse whitespace |
+| `ascii_only` | `false` | With `clean=true`, transliterate output to ASCII |
+| `detail` | `text` | `blocks` adds per-block text, confidence, and bounding boxes |
+| `languages` | — | Comma-separated language hints, e.g. `en,bn` |
+| `mode` | `document` | `document` for dense text, `sparse` for signs/photos |
+| `include_metadata` | `false` | Include image format, dimensions, and EXIF in the response |
+| `include_gps` | `false` | With metadata, include GPS EXIF (off by default for privacy) |
 
 **Success Response (200):**
 ```json
@@ -173,27 +112,38 @@ Key Components:
   "success": true,
   "text": "Extracted text content here",
   "confidence": 0.95,
-  "processing_time_ms": 1234
+  "processing_time_ms": 1234,
+  "message": "Text extracted successfully.",
+  "detected_language": "en"
 }
 ```
 
-**Error Response (400/413/415/429/500/503):**
+With `detail=blocks`, each block looks like:
 ```json
 {
-  "success": false,
-  "error": "Error message description",
-  "processing_time_ms": 123
+  "text": "INVOICE #1234",
+  "confidence": 0.97,
+  "bounding_box": {"x_min": 32, "y_min": 18, "x_max": 410, "y_max": 64}
 }
 ```
 
-### Batch Extract Text Endpoint
+**Error Response (400/413/429/500/503):**
+```json
+{
+  "detail": {
+    "success": false,
+    "error_message": "File size 12582912 bytes exceeds 10MB limit.",
+    "error_code": "FILE_TOO_LARGE"
+  }
+}
+```
 
-**Endpoint:** `POST /extract-text/batch`
+### `POST /extract-text/batch` — Batch Extraction
 
-**Request:**
-- Method: `POST`
-- Content-Type: `multipart/form-data`
-- Body: Multiple form fields `images` with image files (max 10MB each)
+- Form field `images`, up to 5 files, processed concurrently
+- Same query parameters as `/extract-text`
+- Rate limited separately (default 5/minute)
+- Per-image failures are reported in place; the request still returns 200
 
 **Success Response (200):**
 ```json
@@ -201,71 +151,146 @@ Key Components:
   "success": true,
   "results": [
     {
-      "filename": "image1.jpg",
+      "success": true,
       "text": "Extracted text",
       "confidence": 0.95,
-      "processing_time_ms": 1234
+      "processing_time_ms": 1234,
+      "message": "Text extracted successfully.",
+      "filename": "image1.jpg"
+    },
+    {
+      "success": false,
+      "error_message": "Invalid content type: text/plain. ...",
+      "error_code": "INVALID_CONTENT_TYPE",
+      "filename": "notes.txt"
     }
   ],
-  "total_images": 1,
+  "total_images": 2,
   "successful": 1,
-  "failed": 0
+  "failed": 1,
+  "total_processing_time_ms": 1234
 }
+```
+
+### `POST /extract-text/url` — Extract from an Image URL
+
+- JSON body: `{"url": "https://example.com/image.jpg"}`
+- Same query parameters as `/extract-text`
+- Only public `http(s)` URLs: private/internal addresses (localhost, 10.x, 169.254.x, …) are rejected and redirects are not followed (SSRF protection)
+
+### `POST /extract-text/pdf` — Extract from a PDF
+
+- Form field `pdf` (`application/pdf`, max 10MB)
+- Processes the **first 5 pages** (Vision synchronous limit)
+- Supports `clean` / `ascii_only` query parameters
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "text": "Page one text\nPage two text",
+  "pages": [
+    {"page": 1, "text": "Page one text", "confidence": 0.93},
+    {"page": 2, "text": "Page two text", "confidence": 0.88}
+  ],
+  "total_pages_processed": 2,
+  "processing_time_ms": 2400,
+  "message": "Text extracted successfully."
+}
+```
+
+### Authentication (optional)
+
+Set `API_KEYS=key1,key2` in the environment to require an `X-API-Key` header on all extraction endpoints. When unset (default), the API is open. Per-key usage counts appear in `/metrics`.
+
+```bash
+curl -X POST -H "X-API-Key: key1" -F "image=@sample.jpg" .../extract-text
 ```
 
 ### HTTP Status Codes
 
 | Code | Description |
 |------|-------------|
-| 200  | Success - Text extracted |
-| 400  | Bad Request - No file uploaded or invalid request |
-| 413  | Payload Too Large - File exceeds 10MB |
-| 415  | Unsupported Media Type - Invalid file format |
-| 429  | Too Many Requests - Rate limit exceeded (10/min) |
-| 500  | Internal Server Error - OCR processing failed |
-| 503  | Service Unavailable - Google Vision API unavailable |
+| 200  | Success — text extracted (batch: even with per-image failures) |
+| 400  | Bad Request — invalid file, format, URL, or batch size |
+| 401  | Unauthorized — missing/invalid API key (when auth is enabled) |
+| 413  | Payload Too Large — file exceeds 10MB |
+| 422  | Validation Error — missing required field or invalid query param |
+| 429  | Too Many Requests — rate limit exceeded |
+| 500  | Internal Server Error — OCR processing failed |
+| 503  | Service Unavailable — Google Vision API unavailable |
 
 ### Example Usage
 
 ```bash
 # Basic request
-curl -X POST -F "image=@sample.jpg" https://ocr-api-617924389427.us-central1.run.app/extract-text
+curl -X POST -F "image=@sample.jpg" http://localhost:8080/extract-text
+
+# Cleaned text with language hints, sparse mode (e.g. a street sign)
+curl -X POST -F "image=@sign.jpg" "http://localhost:8080/extract-text?clean=true&languages=en,bn&mode=sparse"
+
+# Structured blocks with bounding boxes
+curl -X POST -F "image=@invoice.jpg" "http://localhost:8080/extract-text?detail=blocks"
 
 # Batch processing multiple images
-curl -X POST -F "images=@image1.jpg" -F "images=@image2.png" https://ocr-api-617924389427.us-central1.run.app/extract-text/batch
+curl -X POST -F "images=@image1.jpg" -F "images=@image2.png" http://localhost:8080/extract-text/batch
 
-# With verbose output
-curl -v -X POST -F "image=@invoice.jpg" https://ocr-api-617924389427.us-central1.run.app/extract-text
+# From a URL
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/image.jpg"}' http://localhost:8080/extract-text/url
 
-# Save response to file
-curl -X POST -F "image=@document.jpg" https://ocr-api-617924389427.us-central1.run.app/extract-text -o response.json
+# PDF
+curl -X POST -F "pdf=@document.pdf" http://localhost:8080/extract-text/pdf
+
+# Metrics
+curl http://localhost:8080/metrics
 ```
 
 ---
 
 ## 🏗️ Architecture & Implementation
 
-### OCR Service Choice
+### Request Flow
 
-**Google Cloud Vision API** was chosen for:
-- **High Accuracy:** Production-grade text detection with 95%+ confidence
-- **Native GCP Integration:** Seamless authentication and deployment on Cloud Run
-- **Multi-Language Support:** Handles various text orientations and languages
-- **Free Tier:** 1,000 API calls/month included
+```
+Client ──▶ FastAPI (request-ID middleware, rate limiter, optional API-key auth)
+              │
+              ▼
+        File Validator ── size / content-type / extension / magic bytes (Pillow, %PDF)
+              │
+              ▼
+        OCR Service ──▶ Google Cloud Vision API  (async via worker thread,
+              │          30s timeout, bounded LRU cache, language hints,
+              │          document/sparse mode, PDF file annotation)
+              ▼
+        Optional post-processing ── text cleanup (ftfy/Unicode), metadata (EXIF, GPS-stripped)
+              │
+              ▼
+        Pydantic response models ──▶ JSON (X-Request-ID header, /metrics counters)
+```
 
-### File Upload Handling
+### Design Decisions
 
-1. **Validation:** File type check (JPG/JPEG/PNG/GIF) and size limit (10MB)
-2. **In-Memory Processing:** No disk storage - file streamed directly to Vision API
-3. **Security:** Content-type verification and size enforcement
-4. **Rate Limiting:** IP-based throttling (10 requests/minute)
-
-### Deployment Strategy
-
-- **Containerized:** Docker image with Python 3.11 slim base
-- **Serverless:** Google Cloud Run with auto-scaling (0 to N instances)
-- **CI/CD Ready:** Single command deployment via `gcloud`
-- **Environment Variables:** Secure credential management via GCP
+- **Non-blocking Vision calls.** The Vision client is synchronous; calls run via
+  `asyncio.to_thread` so the event loop keeps serving requests (health checks,
+  other extractions) while OCR is in flight. Batch images run concurrently with
+  `asyncio.gather`, and a per-instance semaphore (`MAX_CONCURRENT_VISION_CALLS`)
+  bounds in-flight Vision calls so bursts queue instead of blowing the quota.
+- **Two-mode state.** With `REDIS_URL` unset, the OCR cache is a bounded
+  in-memory LRU and rate limits are per instance — correct for one instance.
+  With `REDIS_URL` set (e.g. Memorystore), both the cache (with TTL) and the
+  rate-limit counters are shared across all instances. Redis failures fail
+  open: a cache outage degrades to "no cache", it never takes OCR down.
+- **Real client IPs.** uvicorn runs with `--proxy-headers` so rate limiting
+  keys on the actual client IP from `X-Forwarded-For`, not the load balancer.
+- **Privacy default.** Image EXIF can embed GPS coordinates. Metadata responses
+  strip GPS unless the caller explicitly passes `include_gps=true`.
+- **SSRF guard.** URL extraction resolves the hostname and rejects any
+  private/loopback/link-local/reserved address before connecting, and refuses
+  redirects (a redirect could bounce to an internal address after the check).
+- **Logging.** Stdout-only by default (Cloud Run's filesystem is in-memory, so
+  log files would eat instance RAM); every line carries the request ID set by
+  middleware. Set `LOG_TO_FILE=true` for local file logging.
 
 ---
 
@@ -306,8 +331,11 @@ export GOOGLE_APPLICATION_CREDENTIALS="path/to/service-account-key.json"
 uvicorn main:app --host 0.0.0.0 --port 8080
 ```
 
-Access the API at `http://localhost:8080`  
+Access the API at `http://localhost:8080`
 Interactive docs at `http://localhost:8080/docs`
+
+Configuration lives in `config/settings.py`; every setting can be overridden
+via environment variables or `.env` (see `.env.example`).
 
 ---
 
@@ -335,24 +363,66 @@ gcloud run deploy ocr-api \
 gcloud run services describe ocr-api --region us-central1 --format="value(status.url)"
 ```
 
-### Environment Setup for Cloud Run
+Credentials are automatically managed via Cloud Run's default service account
+with Vision API permissions. To require API keys, set
+`--set-env-vars API_KEYS=your-key-1,your-key-2`.
 
-Credentials are automatically managed via Cloud Run's default service account with Vision API permissions.
+### CI/CD
+
+`.github/workflows/ci.yml` runs flake8 + the full test suite on every push and
+PR. The deploy job is gated: set repository secrets
+`GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SERVICE_ACCOUNT`, plus repository
+variable `GCP_DEPLOY=true`, and pushes to `main` deploy to Cloud Run
+automatically (with a post-deploy smoke test).
+
+---
+
+## 📈 Scaling Beyond a Demo
+
+Honest sizing: at large scale the bottlenecks are **Vision API quota and
+cost**, not this app. 1M requests/month ≈ $1,500/month in Vision charges
+(`$1.50/1k` after the free tier) — at that point OCR cost dominates every
+infrastructure decision. What the codebase and config already support:
+
+| Concern | Mechanism |
+|---------|-----------|
+| Multi-instance rate limits | `REDIS_URL` → shared slowapi counters (Memorystore) |
+| Multi-instance cache | `REDIS_URL` → shared OCR cache with TTL |
+| Quota stampedes | `MAX_CONCURRENT_VISION_CALLS` semaphore per instance |
+| Event-loop stalls | Vision calls in worker threads, concurrent batch |
+| Memory abuse | `MAX_REQUEST_BODY_MB` guard + per-file limits |
+| Log volume | `LOG_FORMAT=json` → indexed, filterable Cloud Logging |
+| Client breakage | `/v1` versioned API surface |
+
+Recommended Cloud Run flags for real traffic:
+
+```bash
+gcloud run deploy ocr-api --source . --region us-central1 \
+  --min-instances 1 \          # kill cold starts
+  --concurrency 40 \           # ~5x MAX_CONCURRENT_VISION_CALLS
+  --memory 1Gi --cpu 1 \
+  --set-env-vars LOG_FORMAT=json,REDIS_URL=redis://MEMORYSTORE_IP:6379,API_KEYS=...
+```
+
+What is deliberately **not** built, and what to reach for at the next order of
+magnitude:
+
+- **Per-key quotas/billing tiers** — needs a real key store (Firestore/Cloud
+  SQL) instead of env-var keys; or put API Gateway / Apigee in front and let it
+  own auth + quotas.
+- **Large PDFs (>5 pages)** — needs the async Vision API via GCS
+  (`async_batch_annotate_files`) plus a job queue (Cloud Tasks) and a webhook
+  or polling endpoint.
+- **Alerting/SLOs** — `/metrics` is per-instance JSON; production monitoring
+  belongs in Cloud Monitoring with log-based metrics and alert policies.
+- **DDoS / billing protection at the edge** — Cloud Armor in front of the
+  load balancer; application rate limiting is the second line, not the first.
 
 ---
 
 ## 🧪 Testing
 
-### Sample Images
-
-The `test_images/` directory contains test images:
-- `jpg_text.jpg` - JPG image with text
-- `png_text.png` - PNG image with text
-- `gif_text.gif` - GIF image with text
-- `jpg_no_text.jpg` - JPG without text
-- `png_no_text.png` - PNG without text
-
-### Run Tests
+The suite runs **without Google credentials** — the Vision client is mocked.
 
 ```bash
 # Run full test suite
@@ -362,14 +432,14 @@ pytest tests/ -v
 pytest tests/ --cov=. --cov-report=html
 
 # Test specific module
-pytest tests/test_api.py -v
+pytest tests/test_features.py -v
 
-# Test with sample image
+# Manual test with a sample image
 curl -X POST -F "image=@test_images/jpg_text.jpg" http://localhost:8080/extract-text
-
-# Test batch processing
-curl -X POST -F "images=@test_images/jpg_text.jpg" -F "images=@test_images/png_text.png" http://localhost:8080/extract-text/batch
 ```
+
+The `test_images/` directory contains sample images with and without text in
+JPG/PNG/GIF formats.
 
 ---
 
@@ -377,65 +447,66 @@ curl -X POST -F "images=@test_images/jpg_text.jpg" -F "images=@test_images/png_t
 
 ```
 ocr-api/
-├── main.py                 # FastAPI application and routes
+├── main.py                 # FastAPI application, routes, middleware
+├── request_context.py      # Request-ID contextvar (log correlation)
+├── logger.py               # Logging configuration
 ├── requirements.txt        # Python dependencies
 ├── Dockerfile              # Container configuration
-├── logger.py               # Logging configuration
-├── config/                 # Configuration management
-│   └── settings.py         # Centralized settings
-├── models/                 # Pydantic schemas
+├── config/
+│   └── settings.py         # Centralized settings (env-overridable)
+├── models/
 │   └── schemas.py          # Request/response models
-├── services/               # Business logic
-│   └── ocr_service.py      # OCR processing service
-├── utils/                  # Utility functions
-│   ├── validators.py       # File validation
-│   └── processing.py       # Text/image processing
-├── exceptions/             # Custom exceptions
+├── services/
+│   └── ocr_service.py      # Vision API integration (async, cached, PDF)
+├── utils/
+│   ├── validators.py       # Image and PDF validation
+│   ├── processing.py       # Text cleanup + image metadata extraction
+│   ├── url_fetcher.py      # SSRF-guarded URL download
+│   ├── auth.py             # Optional API-key auth + usage tracking
+│   ├── cache.py            # OCR cache: in-memory LRU or Redis
+│   └── metrics.py          # In-process metrics for /metrics
+├── .github/workflows/
+│   └── ci.yml              # Lint + test on push; gated Cloud Run deploy
+├── exceptions/
 │   └── custom_exceptions.py
-├── tests/                  # Comprehensive test suite
-│   ├── conftest.py         # Test fixtures
-│   ├── test_api.py         # API endpoint tests
-│   ├── test_batch.py       # Batch processing tests
-│   ├── test_file_validation.py
-│   ├── test_ocr_service.py
-│   └── ...
-├── test_images/            # Test image files
-├── scripts/                # Utility scripts
-├── .gitignore              # Git ignore patterns
-├── .flake8                 # Linter configuration
-├── pyproject.toml          # Python tool configuration
-└── README.md               # This file
+├── tests/                  # Test suite (runs without GCP credentials)
+├── test_images/            # Sample images
+└── README.md
 ```
 
 ---
 
 ## 🔒 Security Considerations
 
-- **File Size Limit:** 10MB maximum to prevent DOS attacks
-- **Format Validation:** JPG/JPEG/PNG/GIF accepted via MIME type check
-- **No Persistence:** Files processed in-memory, never stored on disk
-- **Rate Limiting:** IP-based (10 requests/minute) using slowapi
-- **IAM Security:** Service account with minimal permissions (Vision API only)
-- **Content Validation:** File extension and content-type verification
+- **File Size Limit:** 10MB maximum, checked against headers *and* actual bytes
+- **Format Validation:** MIME type, extension, and magic-byte checks (Pillow for images, `%PDF` header for PDFs)
+- **SSRF Protection:** URL extraction rejects private/internal addresses and redirects
+- **Privacy:** GPS EXIF stripped from metadata responses by default
+- **No Persistence:** files processed in-memory, never stored on disk
+- **Rate Limiting:** per-IP on all extraction endpoints (per-instance)
+- **Optional API Keys:** `X-API-Key` enforcement with per-key usage tracking
+- **IAM Security:** service account with minimal permissions (Vision API only)
 
 ---
 
 ## 📊 Performance Metrics
 
 Typical processing times on Cloud Run (1GB memory, 1 CPU):
-- Simple text image (< 1MB): ~800-1200ms
-- Complex document (5MB): ~1500-2500ms
+- Simple text image (< 1MB): ~800–1200ms
+- Complex document (5MB): ~1500–2500ms
+- Cache hit (repeated image): < 5ms
 - Cold start penalty: +2000ms (first request after idle)
+
+Live counters: `GET /metrics`.
 
 ---
 
 ## 🎯 Future Enhancements
-- [ ] Redis caching for identical images
-- [ ] Advanced text preprocessing and cleanup
-- [ ] Language detection and translation
-- [ ] PDF document support
-- [ ] Async processing with webhooks
+- [ ] Redis-backed cache and rate limiting (needed for multi-instance)
+- [ ] Async job API with webhooks for large PDFs (> 5 pages, via GCS + `async_batch_annotate_files`)
+- [ ] Translation of extracted text
 - [ ] TIFF format support
+- [ ] Searchable-PDF output (overlay recognized text on the original)
 
 ---
 
