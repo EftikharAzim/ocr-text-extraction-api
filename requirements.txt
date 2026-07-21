@@ -20,7 +20,7 @@ slowapi==0.1.9
 python-multipart==0.0.26
 
 # Image Processing
-Pillow==11.3.0
+Pillow==12.3.0
 
 # Optional Text Processing (installed, used with fallback)
 ftfy==6.3.1
