@@ -17,10 +17,10 @@ pydantic-settings==2.11.0
 slowapi==0.1.9
 
 # File Upload Handling
-python-multipart==0.0.26
+python-multipart==0.0.32
 
 # Image Processing
-Pillow==11.3.0
+Pillow==13.0.0
 
 # Optional Text Processing (installed, used with fallback)
 ftfy==6.3.1
@@ -32,6 +32,11 @@ httpx==0.28.1
 # Distributed cache + rate limiting (used when REDIS_URL is set)
 redis==5.2.1
 limits[redis]==3.13.0
+
+# Optional: native Anthropic provider for /v1/analyze (LLM_PROVIDER=anthropic).
+# The OpenAI-compatible provider (incl. free local Ollama) uses httpx above and
+# needs nothing extra. Uncomment to use the Anthropic SDK path:
+# anthropic==0.69.0
 
 # ============================================
 # DEVELOPMENT & TESTING DEPENDENCIES

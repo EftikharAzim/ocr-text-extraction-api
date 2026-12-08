@@ -45,6 +45,7 @@ curl -X POST -F "image=@test_image.jpg" https://ocr-api-617924389427.us-central1
 - **Versioned API** — `/v1/...` is canonical; unversioned paths remain as compatible aliases
 - **Request body guard** — oversized requests rejected by Content-Length before the body is parsed
 - **CI/CD** — GitHub Actions: lint + tests on every push, optional auto-deploy to Cloud Run
+- **Structured Extraction (LLM, optional)** — `/v1/analyze` turns a document into schema-validated JSON (invoice/receipt presets) via a pluggable provider (OpenAI/Groq/Anthropic or **free local Ollama**), with a provider-agnostic eval harness
 
 ---
 
@@ -194,10 +195,132 @@ With `detail=blocks`, each block looks like:
     {"page": 2, "text": "Page two text", "confidence": 0.88}
   ],
   "total_pages_processed": 2,
+  "total_pages": 2,
+  "complete": true,
   "processing_time_ms": 2400,
   "message": "Text extracted successfully."
 }
 ```
+
+### Local invoice review
+
+Open `/invoice-review/` on the running FastAPI server. Upload a PDF or photo, check
+the five editable fields against the preview, then confirm and download the CSV.
+You can choose multiple files to create a review queue. Select and extract each
+invoice in turn. The batch export includes only the invoices you have confirmed.
+Matching vendor and invoice numbers flag both invoices as possible duplicates.
+Exporting matching rows asks for confirmation.
+The queue and edits live in the current tab.
+Use **Show source** to see a matching OCR snippet and open the matching PDF page
+when available. When a value has no identifiable match, check the original
+manually. A matching snippet can help you find a value and still needs review.
+For uploads, enable `ANALYZE_ENABLED` and configure Vision and an LLM provider.
+Enter an API key in the review screen if the server requires one.
+
+Use **Try sample invoice** to review a fictional invoice without calling either
+provider. To run just the sample screen without starting FastAPI, serve the
+static files locally and open `http://127.0.0.1:8090/`.
+
+```bash
+python -m http.server 8090 --bind 127.0.0.1 --directory web/invoice-review
+```
+
+The provisional CSV has one row per invoice and five columns in this order:
+`vendor_name`, `invoice_number`, `invoice_date`, `currency`, `total`.
+The browser creates the CSV from the values you confirm. Use synthetic files for
+this prototype until customer upload access and retention are in place.
+
+#### Other documents
+
+Open **Other documents** in the workspace for general text extraction, receipt
+review, and bank statement review. General extraction uses Vision and supports
+copying or downloading plain text. The raw PDF endpoint returns available page
+text and flags incomplete results. Receipt and statement extraction also need
+the configured model. Review receipt fields or check, add, and remove statement
+rows before confirming CSV export.
+
+#### Private pilot configuration
+
+Set `PRIVATE_PILOT=true`, `ANALYZE_ENABLED=true` and at least one high-entropy
+`API_KEYS` value through the staging environment or its secret manager. Use an
+authenticated staging service over HTTPS. On Cloud Run, use an attached service
+account with permission to call Vision and configure a reachable LLM endpoint.
+The existing public demo and its CI deployment are separate from pilot staging.
+
+Private mode requires the key before upload processing, restricts metrics,
+disables URL intake and bypasses both document caches. It marks upload responses
+as `no-store`. The app processes originals and OCR output for the request.
+The browser keeps the review in the current tab. Downloaded CSVs are stored by
+the operator. Check Vision and LLM retention settings for your specific provider
+accounts before using real customer documents.
+
+### `POST /v1/analyze` — Structured Document Extraction (LLM)
+
+OCR a document image or PDF, then use a configurable LLM to return **schema-validated
+JSON** (e.g. an invoice's vendor, totals, and line items). Disabled by default —
+set `ANALYZE_ENABLED=true` and configure a provider (see below).
+
+- Upload one file with form field `image` or `pdf`. Set query parameter
+  `schema` to `invoice`, `receipt`, or `bank_statement`.
+- PDF results report `total_pages` and `total_pages_processed`. The API returns
+  `422 PDF_INCOMPLETE` when it cannot confirm all pages were processed within the
+  five-page limit.
+- Image analysis supports `languages=en,bn` and `use_blocks=true`.
+- For invoices, `missing_fields` lists blank or missing review fields. Check all
+  extracted values against the source document before recording the invoice.
+- Invoice monetary values are decimal strings in JSON to preserve precision.
+- `field_evidence` contains matching OCR snippets for identifiable invoice fields.
+  Each PDF match includes a 1-based `page`. Missing or ambiguous matches are omitted.
+- Bank statement analysis returns ordered `transactions` with date, description,
+  debit, credit, and balance. Amounts use decimal strings. Check every row
+  against the statement before exporting or importing it into accounting software.
+
+```bash
+curl -X POST -F "image=@invoice.jpg" \
+  "http://localhost:8080/v1/analyze?schema=invoice"
+
+curl -X POST -F "pdf=@invoice.pdf" \
+  "http://localhost:8080/v1/analyze?schema=invoice"
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "schema_name": "invoice",
+  "data": {
+    "vendor_name": "ACME SUPPLIES LTD",
+    "invoice_number": "INV-2024-042",
+    "total": "110.00",
+    "line_items": [{"description": "Widget A", "quantity": 10, "amount": "50.00"}]
+  },
+  "provider": "openai_compatible",
+  "model": "llama3.1",
+  "ocr_confidence": 0.96,
+  "processing_time_ms": 1840,
+  "cache_hit": false,
+  "missing_fields": ["invoice_date", "currency"],
+  "message": "Review needed: fill in missing invoice fields."
+}
+```
+
+#### Choosing a provider (incl. free options)
+
+The LLM provider is pluggable via env. **This does not use a Claude/ChatGPT
+subscription** — those are chat apps; calling a model from your backend uses the
+provider's pay-as-you-go **API**, billed separately. Free paths exist:
+
+| `LLM_PROVIDER` / `LLM_BASE_URL` | Provider | Cost |
+|---|---|---|
+| `openai_compatible` + `http://localhost:11434/v1` | **Ollama (local)** | **Free** — runs on your machine, no key |
+| `openai_compatible` + `https://api.groq.com/openai/v1` | Groq | Free tier (rate-limited) |
+| `openai_compatible` + `https://api.openai.com/v1` | OpenAI | Paid (API credits) |
+| `anthropic` (needs `pip install anthropic`) | Anthropic | Paid (API credits) |
+
+Default is local Ollama, so you can run the whole feature — including the eval
+harness — for **$0**. See [`evals/README.md`](evals/README.md) for the
+provider-agnostic accuracy harness (field accuracy, precision/recall, and
+hallucination rate).
 
 ### Authentication (optional)
 
@@ -218,7 +341,8 @@ curl -X POST -H "X-API-Key: key1" -F "image=@sample.jpg" .../extract-text
 | 422  | Validation Error — missing required field or invalid query param |
 | 429  | Too Many Requests — rate limit exceeded |
 | 500  | Internal Server Error — OCR processing failed |
-| 503  | Service Unavailable — Google Vision API unavailable |
+| 502  | Bad Gateway — LLM returned unusable output (`/analyze`) |
+| 503  | Service Unavailable — Vision API down, or analysis disabled / LLM provider unavailable |
 
 ### Example Usage
 

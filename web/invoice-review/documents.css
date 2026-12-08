@@ -1,0 +1,31 @@
+.document-modes { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1.1rem; }
+.document-modes label { position: relative; }
+.document-modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.document-modes span { display: block; padding: 0.55rem 0.8rem; border: 1px solid var(--line); border-radius: 0.55rem; background: var(--paper); }
+.document-modes input:checked + span { background: var(--violet); border-color: var(--violet); color: #fff; }
+.document-modes input:focus-visible + span { outline: 3px solid #7151ce; outline-offset: 3px; }
+.document-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.tool-content { padding: 0 1.4rem 1.4rem; }
+.tool-content textarea { display: block; width: 100%; border: 1px solid var(--control); border-radius: 0.55rem; padding: 0.75rem; font: 0.95rem/1.55 system-ui, sans-serif; color: var(--ink); resize: vertical; }
+.tool-fields { display: grid; gap: 0.85rem; }
+.tool-fields label { display: grid; gap: 0.35rem; }
+.tool-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.85rem; }
+.tool-table-scroll { overflow-x: auto; }
+.tool-table { width: 100%; border-collapse: collapse; }
+.tool-table th { padding: 0.4rem 0.25rem; font-size: 0.8rem; text-align: left; white-space: nowrap; }
+.tool-table td { padding: 0.25rem; vertical-align: top; }
+.tool-table input { min-width: 5.6rem; }
+.tool-table td:first-child input { min-width: 7.25rem; }
+.tool-table td:nth-child(2) input { min-width: 8rem; }
+.tool-table .button { min-height: 2.4rem; font-size: 0.75rem; }
+.tool-add-row { margin-top: 0.65rem; }
+.tool-sample-preview { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; font: 0.88rem/1.6 ui-monospace, monospace; }
+#tool-preview img { display: block; max-width: 100%; max-height: 38rem; margin-inline: auto; }
+#tool-preview object { display: block; width: 100%; height: 28rem; border: 0; }
+#tool-preview a { display: inline-block; margin-bottom: 0.65rem; font-size: 0.8125rem; }
+@media (max-width: 49rem) {
+  .document-workspace { grid-template-columns: 1fr; }
+}
+@media (max-width: 24rem) {
+  .tool-content { padding-inline: 0.85rem; }
+}

@@ -36,7 +36,7 @@ class FileValidator:
         Raises:
             HTTPException: If validation fails
         """
-        logger.debug(f"Starting validation for file: {file.filename}")
+        logger.debug("Starting image validation")
 
         # Check 1: File size via Content-Length header (fastest check, no I/O needed)
         if file.size and file.size > FileValidator.MAX_FILE_SIZE_BYTES:
@@ -148,7 +148,7 @@ class FileValidator:
         Checks: size (header and actual), content type, extension,
         and the %PDF magic bytes (headers can be faked).
         """
-        logger.debug(f"Starting PDF validation for file: {file.filename}")
+        logger.debug("Starting PDF validation")
 
         if file.size and file.size > FileValidator.MAX_PDF_SIZE_BYTES:
             raise HTTPException(

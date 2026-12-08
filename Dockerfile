@@ -26,6 +26,7 @@ COPY services/ ./services/
 COPY utils/ ./utils/
 COPY exceptions/ ./exceptions/
 COPY config/ ./config/
+COPY web/ ./web/
 COPY logger.py .
 COPY request_context.py .
 

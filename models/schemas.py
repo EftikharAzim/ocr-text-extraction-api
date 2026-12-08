@@ -156,6 +156,8 @@ class PDFOCRResponse(BaseModel):
     text: str = Field(..., description="Full extracted text across all processed pages")
     pages: List[PageResult] = Field(..., description="Per-page results")
     total_pages_processed: int = Field(..., description="Number of pages processed")
+    total_pages: Optional[int] = Field(None, description="Total pages reported by OCR")
+    complete: bool = Field(..., description="Whether every page was processed")
     processing_time_ms: int = Field(..., description="Processing time in milliseconds")
     message: Optional[str] = Field(None, description="Additional information or warnings")
 

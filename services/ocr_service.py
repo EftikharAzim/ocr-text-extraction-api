@@ -47,6 +47,16 @@ class PDFResult:
     text: str
     pages: List[PDFPageResult] = field(default_factory=list)
     processing_time_ms: int = 0
+    total_pages: Optional[int] = None
+
+    @property
+    def is_complete(self) -> bool:
+        return (
+            self.total_pages is not None
+            and self.total_pages > 0
+            and len(self.pages) == self.total_pages
+            and sorted(page.page for page in self.pages) == list(range(1, self.total_pages + 1))
+        )
 
 
 class OCRService:
@@ -230,6 +240,7 @@ class OCRService:
                 text="\n".join(full_text_parts),
                 pages=pages,
                 processing_time_ms=processing_time_ms,
+                total_pages=file_response.total_pages or None,
             )
 
         except ServiceUnavailableError:

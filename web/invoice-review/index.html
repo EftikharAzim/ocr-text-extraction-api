@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfbff">
+  <title>BillMargin · Invoice review</title>
+  <link rel="stylesheet" href="./review.css">
+  <script src="./review.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page-width topbar-content">
+      <a class="wordmark" href="./">BillMargin</a>
+      <nav class="product-nav" aria-label="Workspace">
+        <a href="./" aria-current="page">Invoices</a>
+        <a href="./documents.html">Other documents</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <header class="page-heading">
+      <div>
+        <h1>Review an invoice</h1>
+        <p>Turn PDFs or photos into checked spreadsheet rows.</p>
+      </div>
+      <ol class="workflow" id="workflow" aria-label="Invoice review progress">
+        <li data-step="document" aria-current="step"><span class="step-mark" aria-hidden="true"></span>Choose file</li>
+        <li data-step="review"><span class="step-mark" aria-hidden="true"></span>Check fields</li>
+        <li data-step="export"><span class="step-mark" aria-hidden="true"></span>Export CSV</li>
+      </ol>
+    </header>
+
+    <div class="workspace">
+      <section class="pane document-pane" aria-labelledby="document-heading">
+        <div class="pane-header">
+          <h2 id="document-heading">Original invoice</h2>
+          <span class="sample-mark" id="sample-mark" hidden>Sample invoice</span>
+        </div>
+
+        <form class="upload-form" id="upload-form">
+          <div class="upload-actions">
+            <div class="file-picker">
+              <label for="document-file"><span class="upload-symbol" aria-hidden="true">↑</span><span>Choose invoice files</span></label>
+              <input id="document-file" name="document" type="file" multiple
+                accept=".pdf,.jpg,.jpeg,.png,.gif,application/pdf,image/jpeg,image/png,image/gif"
+                aria-describedby="file-hint">
+              <p class="hint" id="file-hint">PDF, JPG, PNG or GIF · 10 MB per file · up to 5 PDF pages</p>
+            </div>
+            <button class="button secondary" id="sample-button" type="button">Try sample invoice</button>
+          </div>
+          <p class="upload-status" id="file-selection-status" role="status" hidden></p>
+          <section class="review-queue" id="review-queue" aria-labelledby="queue-heading" hidden>
+            <div class="queue-heading">
+              <h3 id="queue-heading">Review queue</h3>
+              <p id="queue-count" role="status"></p>
+            </div>
+            <p class="duplicate-warning" id="duplicate-warning" role="status" hidden></p>
+            <ul id="queue-list"></ul>
+            <button class="button secondary" id="download-batch" type="button" disabled>Download reviewed CSV</button>
+            <p class="hint">Only confirmed invoices are included.</p>
+            <p class="hint" id="batch-status" role="status" hidden></p>
+          </section>
+          <div class="upload-footer">
+            <button class="button primary" id="extract-button" type="submit" disabled>Extract fields</button>
+            <details class="api-options">
+              <summary>API key settings</summary>
+              <label for="api-key">API key (if required)</label>
+              <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+            </details>
+          </div>
+          <p class="upload-status" id="upload-status" role="status" hidden></p>
+          <a class="button secondary review-jump" id="review-jump" href="#review-heading" hidden>Go to invoice fields ↓</a>
+        </form>
+
+        <div class="document-stage" id="document-stage" aria-label="Original invoice preview">
+          <section class="source-details" id="source-details" aria-labelledby="source-heading" tabindex="-1" hidden>
+            <div class="source-header">
+              <h3 id="source-heading"></h3>
+              <button class="source-back" id="source-back" type="button">Back to field</button>
+            </div>
+            <p class="source-snippet" id="source-snippet" dir="auto"></p>
+          </section>
+          <div class="document-empty" id="document-empty">
+            <span class="empty-paper" aria-hidden="true"></span>
+            <p>Your preview appears here</p>
+          </div>
+          <div id="file-preview" hidden></div>
+          <article class="sample-sheet" id="sample-sheet" aria-label="Synthetic sample invoice" hidden>
+            <div class="invoice-heading">
+              <div>
+                <p class="invoice-vendor" lang="bn" data-sample-field="vendor_name">পদ্মা অফিস সাপ্লাই</p>
+                <p class="invoice-address">Dhaka, Bangladesh</p>
+              </div>
+              <p class="invoice-type">Invoice</p>
+            </div>
+            <dl class="invoice-meta">
+              <div><dt>Invoice number</dt><dd data-sample-field="invoice_number">POS-1042</dd></div>
+              <div><dt>Invoice date</dt><dd data-sample-field="invoice_date">2026-11-18</dd></div>
+            </dl>
+            <table class="invoice-table">
+              <thead><tr><th scope="col">Description</th><th scope="col">Amount</th></tr></thead>
+              <tbody>
+                <tr><td>Copy paper</td><td>6,240.00</td></tr>
+                <tr><td>File folders</td><td>2,400.00</td></tr>
+              </tbody>
+              <tfoot><tr><th scope="row">Total</th><td><span data-sample-field="currency">BDT</span> <span data-sample-field="total">8,640.00</span></td></tr></tfoot>
+            </table>
+          </article>
+        </div>
+      </section>
+
+      <section class="pane review-pane" aria-labelledby="review-heading">
+        <div class="pane-header">
+          <h2 id="review-heading" tabindex="-1">Invoice fields</h2>
+        </div>
+        <p class="review-status" id="review-status" role="status">Fields appear after extraction. Try the sample to see how review works.</p>
+        <p class="evidence-summary" id="evidence-summary" hidden></p>
+
+        <form id="review-form">
+          <fieldset id="editable-fields" disabled>
+            <legend class="sr-only">Editable invoice fields</legend>
+            <div class="field">
+              <label for="vendor-name">Vendor</label>
+              <span class="missing-marker" id="vendor_name-missing" hidden>Missing</span>
+              <input id="vendor-name" name="vendor_name" type="text" required>
+            </div>
+            <div class="field">
+              <label for="invoice-number">Invoice number</label>
+              <span class="missing-marker" id="invoice_number-missing" hidden>Missing</span>
+              <input id="invoice-number" name="invoice_number" type="text" required>
+            </div>
+            <div class="field">
+              <label for="invoice-date">Invoice date</label>
+              <span class="missing-marker" id="invoice_date-missing" hidden>Missing</span>
+              <input id="invoice-date" name="invoice_date" type="text" placeholder="YYYY-MM-DD" required>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="currency">Currency</label>
+                <span class="missing-marker" id="currency-missing" hidden>Missing</span>
+                <input id="currency" name="currency" type="text" placeholder="BDT" required>
+              </div>
+              <div class="field">
+                <label for="total">Total</label>
+                <span class="missing-marker" id="total-missing" hidden>Missing</span>
+                <input id="total" name="total" type="text" inputmode="decimal" placeholder="0.00"
+                  required aria-describedby="total-hint">
+              </div>
+            </div>
+            <p class="hint" id="total-hint">Use a decimal point and omit grouping separators.</p>
+          </fieldset>
+
+          <div class="export">
+            <label class="confirm" for="confirm">
+              <input id="confirm" type="checkbox" disabled>
+              <span>I checked these fields against the original invoice.</span>
+            </label>
+            <button class="button primary" id="download-button" type="submit" disabled>Download CSV</button>
+            <p class="hint">Download one row for the invoice shown here.</p>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

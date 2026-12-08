@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfbff">
+  <title>BillMargin · Document tools</title>
+  <link rel="stylesheet" href="./review.css">
+  <link rel="stylesheet" href="./documents.css">
+  <script src="./documents.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page-width topbar-content">
+      <a class="wordmark" href="./">BillMargin</a>
+      <nav class="product-nav" aria-label="Workspace">
+        <a href="./">Invoices</a>
+        <a href="./documents.html" aria-current="page">Other documents</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <header class="page-heading">
+      <div>
+        <h1>Document tools</h1>
+        <p>Read a scan, check a receipt, or turn a statement into rows.</p>
+      </div>
+    </header>
+
+    <fieldset class="document-modes">
+      <legend class="sr-only">Document tool</legend>
+      <label><input type="radio" name="tool" value="text" checked><span>Extract text</span></label>
+      <label><input type="radio" name="tool" value="receipt"><span>Review receipt</span></label>
+      <label><input type="radio" name="tool" value="bank_statement"><span>Review bank statement</span></label>
+    </fieldset>
+
+    <div class="workspace document-workspace">
+      <section class="pane" aria-labelledby="original-heading">
+        <div class="pane-header"><h2 id="original-heading">Original document</h2></div>
+        <form class="upload-form" id="document-upload">
+          <div class="upload-actions">
+            <div class="file-picker">
+              <label for="tool-file"><span class="upload-symbol" aria-hidden="true">↑</span>Choose a document</label>
+              <input id="tool-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.gif,application/pdf,image/jpeg,image/png,image/gif"
+                aria-describedby="tool-file-hint">
+              <p class="hint" id="tool-file-hint">PDF, JPG, PNG or GIF · 10 MB per file · up to 5 PDF pages</p>
+            </div>
+            <button class="button secondary" id="tool-sample" type="button">Try sample</button>
+          </div>
+          <div class="upload-footer">
+            <button class="button primary" id="tool-run" type="submit" disabled>Extract text</button>
+            <details class="api-options">
+              <summary>API key settings</summary>
+              <label for="tool-api-key">API key (if required)</label>
+              <input id="tool-api-key" type="password" autocomplete="off" spellcheck="false">
+            </details>
+          </div>
+          <p class="upload-status" id="tool-status" role="status" hidden></p>
+        </form>
+        <div class="document-stage">
+          <div class="document-empty" id="tool-empty">
+            <span class="empty-paper" aria-hidden="true"></span>
+            <p>Your preview appears here</p>
+          </div>
+          <div id="tool-preview" hidden></div>
+        </div>
+      </section>
+
+      <section class="pane" aria-labelledby="tool-result-heading">
+        <div class="pane-header"><h2 id="tool-result-heading">Extracted text</h2></div>
+        <p class="review-status" id="tool-result-status" role="status">Choose a document or try the sample.</p>
+        <div class="tool-content" id="tool-text-result" hidden>
+          <label class="sr-only" for="tool-text">Extracted text</label>
+          <textarea id="tool-text" readonly dir="auto" rows="13"></textarea>
+          <div class="tool-actions">
+            <button class="button secondary" id="tool-copy-text" type="button">Copy text</button>
+            <button class="button primary" id="tool-download-text" type="button">Download .txt</button>
+          </div>
+          <p class="hint" id="tool-copy-status" role="status" hidden></p>
+        </div>
+        <form class="tool-content" id="tool-structured-result" hidden>
+          <div class="tool-fields" id="tool-receipt-fields"></div>
+          <div id="tool-transaction-editor" hidden>
+            <div class="tool-table-scroll" tabindex="0" role="region" aria-label="Editable transaction rows">
+              <table class="tool-table">
+                <thead>
+                  <tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Debit</th>
+                    <th scope="col">Credit</th><th scope="col">Balance</th><th scope="col">Action</th></tr>
+                </thead>
+                <tbody id="tool-transactions"></tbody>
+              </table>
+            </div>
+            <button class="button secondary tool-add-row" id="tool-add-transaction" type="button">Add transaction</button>
+          </div>
+          <p class="hint" id="tool-structured-hint"></p>
+          <div class="export">
+            <label class="confirm" for="tool-confirm">
+              <input id="tool-confirm" type="checkbox">
+              <span>I checked the result against the original document.</span>
+            </label>
+            <button class="button primary" id="tool-download-csv" type="submit" disabled>Download CSV</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

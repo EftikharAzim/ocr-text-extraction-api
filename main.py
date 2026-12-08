@@ -1,18 +1,26 @@
 import asyncio
 import time
 import uuid
+from pathlib import Path
 from typing import List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from config.settings import settings
-from exceptions.custom_exceptions import InvalidURLError, ServiceUnavailableError
+from exceptions.custom_exceptions import (
+    AnalysisError,
+    InvalidURLError,
+    ProviderError,
+    ServiceUnavailableError,
+)
 from logger import logger
+from models.analysis import AnalyzeResponse, SCHEMA_REGISTRY, missing_invoice_fields
 from models.schemas import (
     BatchOCRResponse,
     ErrorResponse,
@@ -21,7 +29,9 @@ from models.schemas import (
     PDFOCRResponse,
     URLOCRRequest,
 )
-from services.ocr_service import OCRService
+from services.analysis_service import AnalysisService
+from services.invoice_evidence import find_invoice_evidence
+from services.ocr_service import OCRService, PDFResult
 from utils import metrics
 from utils.auth import require_api_key, usage_snapshot
 from utils.processing import extract_image_metadata, preprocess_text
@@ -36,6 +46,7 @@ app = FastAPI(
 )
 
 ocr_service = OCRService()
+analysis_service = AnalysisService()
 
 # Extraction endpoints live on a router mounted twice: /v1 (canonical, shown
 # in /docs) and unversioned (back-compat alias, hidden from the schema).
@@ -90,6 +101,31 @@ async def request_context_middleware(request: Request, call_next):
     duration_ms = (time.time() - start) * 1000
     response.headers["X-Request-ID"] = request_id
     metrics.record_request(request.url.path, response.status_code, duration_ms)
+    return response
+
+
+@app.middleware("http")
+async def protect_pilot_uploads(request: Request, call_next):
+    if not settings.PRIVATE_PILOT:
+        return await call_next(request)
+
+    path = request.url.path.rstrip("/")
+    if path in {"/v1/extract-text/url", "/extract-text/url"}:
+        return JSONResponse(status_code=404, content={"detail": "URL intake is disabled."})
+    if request.method == "POST" or path == "/metrics":
+        if request.headers.get("X-API-Key") not in settings.api_key_set:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": {
+                    "success": False,
+                    "error_code": "UNAUTHORIZED",
+                    "error_message": "Enter a valid API key and try again.",
+                }},
+                headers={"Cache-Control": "no-store"},
+            )
+    response = await call_next(request)
+    if request.method == "POST" or path == "/metrics":
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -227,7 +263,8 @@ async def get_metrics():
     Per-instance and reset on restart.
     """
     data = metrics.snapshot()
-    data["api_key_usage"] = usage_snapshot()
+    if not settings.PRIVATE_PILOT:
+        data["api_key_usage"] = usage_snapshot()
     return data
 
 
@@ -262,7 +299,7 @@ async def extract_text(
 
     Rate limited per IP. Requires X-API-Key header if API keys are configured.
     """
-    logger.info(f"Received OCR request for file: {image.filename}")
+    logger.info("Received image OCR request")
 
     try:
         image_content = await FileValidator.validate_file(image)
@@ -276,7 +313,7 @@ async def extract_text(
         )
 
     except HTTPException as http_exc:
-        logger.warning(f"Validation error for {image.filename}: {http_exc.detail}")
+        logger.warning("Image upload failed validation (%s)", http_exc.status_code)
         raise http_exc
 
     except ServiceUnavailableError as e:
@@ -306,7 +343,7 @@ async def _process_batch_item(
         )
 
     except HTTPException as http_exc:
-        logger.warning(f"Validation error for {image.filename}: {http_exc.detail}")
+        logger.warning("Batch image failed validation (%s)", http_exc.status_code)
         detail_payload = http_exc.detail if isinstance(http_exc.detail, dict) else {}
         return ErrorResponse(
             success=False,
@@ -325,7 +362,7 @@ async def _process_batch_item(
         )
 
     except Exception as e:
-        logger.error(f"Unexpected error during OCR processing for {image.filename}: {str(e)}", exc_info=True)
+        logger.error("Unexpected batch image processing error (%s)", type(e).__name__)
         return ErrorResponse(
             success=False,
             error_message="Internal server error during OCR processing",
@@ -491,7 +528,7 @@ async def extract_text_from_pdf(
     Uses Vision's synchronous file annotation, which processes the first
     5 pages. Returns per-page text and confidence.
     """
-    logger.info(f"Received PDF OCR request for file: {pdf.filename}")
+    logger.info("Received PDF OCR request")
 
     try:
         pdf_content = await FileValidator.validate_pdf(pdf)
@@ -504,10 +541,10 @@ async def extract_text_from_pdf(
         message = "Text extracted successfully."
         if not text:
             message = "No text detected in the PDF."
-        elif len(result.pages) >= settings.MAX_PDF_PAGES:
+        elif not result.is_complete:
             message = (
-                f"Text extracted successfully. Note: only the first "
-                f"{settings.MAX_PDF_PAGES} pages of a PDF are processed."
+                "PDF text may be incomplete. "
+                f"Processed {len(result.pages)} page(s). Check the original before using this text."
             )
 
         return PDFOCRResponse(
@@ -518,12 +555,14 @@ async def extract_text_from_pdf(
                 for p in result.pages
             ],
             total_pages_processed=len(result.pages),
+            total_pages=result.total_pages,
+            complete=result.is_complete,
             processing_time_ms=result.processing_time_ms,
             message=message,
         )
 
     except HTTPException as http_exc:
-        logger.warning(f"Validation error for {pdf.filename}: {http_exc.detail}")
+        logger.warning("PDF upload failed validation (%s)", http_exc.status_code)
         raise http_exc
 
     except ServiceUnavailableError as e:
@@ -535,7 +574,184 @@ async def extract_text_from_pdf(
         raise _internal_error_exception()
 
 
+async def _read_complete_pdf(pdf: UploadFile) -> PDFResult:
+    pdf_content = await FileValidator.validate_pdf(pdf)
+    result = await ocr_service.extract_text_from_pdf(pdf_content)
+    if result.total_pages is None or result.total_pages > settings.MAX_PDF_PAGES or not result.is_complete:
+        raise HTTPException(
+            status_code=422,
+            detail=ErrorResponse(
+                success=False,
+                error_message=(
+                    f"Could not process the complete PDF. Upload a readable PDF "
+                    f"with up to {settings.MAX_PDF_PAGES} pages."
+                ),
+                error_code="PDF_INCOMPLETE",
+            ).model_dump(),
+        )
+    return result
+
+
+def _validate_analysis_request(
+    schema: str, image: Optional[UploadFile], pdf: Optional[UploadFile]
+) -> str:
+    if not settings.ANALYZE_ENABLED:
+        raise HTTPException(
+            status_code=503,
+            detail=ErrorResponse(
+                success=False,
+                error_message="Document analysis is disabled. Set ANALYZE_ENABLED=true and configure an LLM provider.",
+                error_code="FEATURE_DISABLED"
+            ).model_dump()
+        )
+
+    schema_name = schema.lower()
+    if schema_name not in SCHEMA_REGISTRY:
+        raise HTTPException(
+            status_code=400,
+            detail=ErrorResponse(
+                success=False,
+                error_message=f"Unknown schema '{schema}'. Available: {list(SCHEMA_REGISTRY)}",
+                error_code="UNKNOWN_SCHEMA"
+            ).model_dump()
+        )
+
+    if (image is None) == (pdf is None):
+        raise HTTPException(
+            status_code=422,
+            detail=ErrorResponse(
+                success=False,
+                error_message="Upload exactly one document using the image or pdf form field.",
+                error_code="INVALID_DOCUMENT_UPLOAD",
+            ).model_dump(),
+        )
+    return schema_name
+
+
+@router.post(
+    "/analyze",
+    response_model=AnalyzeResponse,
+    response_model_exclude_none=True,
+    responses={
+        "400": {"model": ErrorResponse, "description": "Invalid file or unknown schema"},
+        "401": {"model": ErrorResponse, "description": "Missing or invalid API key"},
+        "413": {"model": ErrorResponse, "description": "File too large"},
+        "422": {"model": ErrorResponse, "description": "Invalid upload selection or incomplete PDF"},
+        "429": {"description": "Too many requests - rate limit exceeded"},
+        "502": {"model": ErrorResponse, "description": "LLM returned unusable output"},
+        "503": {"model": ErrorResponse, "description": "Analysis disabled or provider unavailable"},
+        "500": {"model": ErrorResponse, "description": "Internal server error"}
+    }
+)
+@limiter.limit(settings.ANALYZE_RATE_LIMIT)
+async def analyze_document(
+    request: Request,
+    image: Optional[UploadFile] = File(None, description="Image upload. Provide either image or pdf."),
+    pdf: Optional[UploadFile] = File(None, description="PDF upload. Provide either pdf or image."),
+    schema: str = Query(..., description=f"Preset schema. One of: {list(SCHEMA_REGISTRY)}"),
+    use_blocks: bool = Query(False, description="Image only: use positioned text blocks"),
+    languages: Optional[str] = Query(None, description="Image only: OCR language hints, e.g. 'en,bn'"),
+    api_key: str = Depends(require_api_key),
+):
+    """
+    Extract structured data from an image or complete PDF, then have the
+    configured LLM return JSON validated against the chosen preset schema.
+
+    Disabled by default — set ANALYZE_ENABLED=true and configure an LLM provider.
+    """
+    schema_name = _validate_analysis_request(schema, image, pdf)
+    try:
+        blocks = None
+        confidence = None
+        total_pages = None
+        total_pages_processed = None
+        if pdf is not None:
+            pdf_result = await _read_complete_pdf(pdf)
+            total_pages = pdf_result.total_pages
+            total_pages_processed = len(pdf_result.pages)
+            text = pdf_result.text
+            sources = [(page.page, page.text) for page in pdf_result.pages]
+        else:
+            image_content = await FileValidator.validate_file(image)
+            ocr = await ocr_service.extract_text(
+                image_content,
+                languages=_parse_languages(languages),
+                include_blocks=use_blocks,
+            )
+            text = ocr.text
+            blocks = ocr.blocks if use_blocks else None
+            confidence = ocr.confidence
+            sources = [(None, text)]
+
+        if not text.strip():
+            raise HTTPException(
+                status_code=400,
+                detail=ErrorResponse(
+                    success=False,
+                    error_message="No text detected in the document; nothing to analyze.",
+                    error_code="NO_TEXT_DETECTED"
+                ).model_dump()
+            )
+
+        result = await analysis_service.analyze(text, schema_name, blocks=blocks)
+        missing_fields = missing_invoice_fields(result.data) if schema_name == "invoice" else None
+        return AnalyzeResponse(
+            success=True,
+            schema_name=schema_name,
+            data=result.data,
+            provider=result.provider,
+            model=result.model,
+            ocr_confidence=confidence,
+            processing_time_ms=result.processing_time_ms,
+            cache_hit=result.cache_hit,
+            total_pages=total_pages,
+            total_pages_processed=total_pages_processed,
+            missing_fields=missing_fields,
+            field_evidence=find_invoice_evidence(result.data, sources) if missing_fields is not None else None,
+            message=("Review needed: fill in missing invoice fields." if missing_fields
+                     else "Review the extracted values against the original document."),
+        )
+
+    except HTTPException:
+        raise
+
+    except ProviderError as e:
+        logger.error("LLM provider unavailable (%s)", type(e).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail=ErrorResponse(
+                success=False,
+                error_message="LLM provider unavailable. Check provider configuration.",
+                error_code="PROVIDER_UNAVAILABLE"
+            ).model_dump()
+        )
+
+    except AnalysisError as e:
+        logger.warning("Analysis failed validation")
+        raise HTTPException(
+            status_code=502,
+            detail=ErrorResponse(
+                success=False,
+                error_message=f"Could not extract structured data: {e}",
+                error_code="ANALYSIS_FAILED"
+            ).model_dump()
+        )
+
+    except ServiceUnavailableError as e:
+        logger.error(f"Vision API unavailable: {str(e)}")
+        raise _service_unavailable_exception()
+
+    except Exception as e:
+        logger.error("Unexpected document analysis error (%s)", type(e).__name__)
+        raise _internal_error_exception()
+
+
 # Mount the extraction routes: /v1 is canonical (shown in /docs); the
 # unversioned paths remain as compatible aliases for existing clients.
 app.include_router(router, prefix="/v1")
 app.include_router(router, include_in_schema=False)
+app.mount(
+    "/invoice-review",
+    StaticFiles(directory=Path(__file__).parent / "web" / "invoice-review", html=True),
+    name="invoice-review",
+)

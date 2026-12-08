@@ -70,8 +70,18 @@ class RedisCache:
             logger.warning(f"Redis cache put failed (continuing without cache): {e}")
 
 
+class DisabledCache:
+    async def get(self, key: str) -> None:
+        return None
+
+    async def put(self, key: str, value: dict) -> None:
+        return None
+
+
 def build_cache():
     """Pick the cache backend from settings."""
+    if settings.PRIVATE_PILOT:
+        return DisabledCache()
     if settings.REDIS_URL:
         logger.info("Using Redis-backed OCR cache")
         return RedisCache(settings.REDIS_URL, settings.CACHE_TTL_SECONDS)

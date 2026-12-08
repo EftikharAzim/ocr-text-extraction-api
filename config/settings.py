@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import model_validator
 from typing import List
 
 
@@ -12,7 +13,7 @@ class Settings(BaseSettings):
     # API settings
     APP_TITLE: str = "OCR Text Extraction API"
     APP_DESCRIPTION: str = "API for extracting text from images using Google Cloud Vision"
-    APP_VERSION: str = "1.2.0"
+    APP_VERSION: str = "1.3.0"
     DEBUG: bool = False
 
     # File validation settings
@@ -60,6 +61,35 @@ class Settings(BaseSettings):
 
     # Authentication: comma-separated API keys. Empty string disables auth.
     API_KEYS: str = ""
+    PRIVATE_PILOT: bool = False
+
+    @model_validator(mode="after")
+    def require_pilot_key(self):
+        if self.PRIVATE_PILOT and not self.api_key_set:
+            raise ValueError("PRIVATE_PILOT requires at least one API key")
+        return self
+
+    # ---- Document analysis (LLM structured extraction) ----
+    # Off by default: the OCR API runs fine without any LLM provider configured.
+    ANALYZE_ENABLED: bool = False
+    ANALYZE_RATE_LIMIT: str = "10/minute"
+    ANALYZE_MAX_TOKENS: int = 4096
+    LLM_TIMEOUT_SECONDS: float = 60.0
+    # Provider is pluggable:
+    #   "openai_compatible" — OpenAI, Groq, OpenRouter, Together, Ollama, vLLM,
+    #                         LM Studio (anything OpenAI-chat-API-shaped).
+    #   "anthropic"         — native Anthropic SDK.
+    # Default points at a local Ollama instance, which is free and needs no key.
+    LLM_PROVIDER: str = "openai_compatible"
+
+    # OpenAI-compatible provider (default = local Ollama, free, no key)
+    LLM_BASE_URL: str = "http://localhost:11434/v1"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "llama3.1"
+
+    # Anthropic provider (only used when LLM_PROVIDER=anthropic)
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-opus-4-8"
 
     LOG_LEVEL: str = "INFO"
     # "text" for human-readable logs, "json" for structured logs that

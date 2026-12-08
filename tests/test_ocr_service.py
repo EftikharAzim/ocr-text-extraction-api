@@ -3,12 +3,36 @@ Unit tests for OCRService with mocked Google Vision API
 """
 import pytest
 from unittest.mock import Mock, patch
+from google.cloud import vision
 from services.ocr_service import OCRService
 from exceptions.custom_exceptions import ServiceUnavailableError
 
 
 class TestOCRService:
     """Tests for OCR service logic"""
+
+    @patch('services.ocr_service.vision.ImageAnnotatorClient')
+    async def test_pdf_preserves_page_count_from_vision(self, mock_client):
+        mock_client.return_value.batch_annotate_files.return_value = (
+            vision.BatchAnnotateFilesResponse(responses=[
+                vision.AnnotateFileResponse(
+                    total_pages=6,
+                    responses=[
+                        vision.AnnotateImageResponse(
+                            full_text_annotation=vision.TextAnnotation(text="First page"),
+                            context=vision.ImageAnnotationContext(page_number=1),
+                        ),
+                    ],
+                ),
+            ])
+        )
+
+        result = await OCRService().extract_text_from_pdf(b"%PDF-1.4")
+
+        assert result.total_pages == 6
+        assert result.pages[0].page == 1
+        assert result.text == "First page"
+        assert result.is_complete is False
 
     @patch('services.ocr_service.vision.ImageAnnotatorClient')
     def test_service_initialization_success(self, mock_client):

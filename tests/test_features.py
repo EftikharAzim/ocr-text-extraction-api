@@ -195,6 +195,7 @@ class TestPDFEndpoint:
                 PDFPageResult(page=2, text="Page two text", confidence=0.88),
             ],
             processing_time_ms=400,
+            total_pages=2,
         )
         mock = FeatureDummyOCR(pdf_result=pdf_result)
         client = make_client(mock)
@@ -206,9 +207,26 @@ class TestPDFEndpoint:
         data = response.json()
         assert data["success"] is True
         assert data["total_pages_processed"] == 2
+        assert data["total_pages"] == 2
+        assert data["complete"] is True
         assert data["pages"][0]["page"] == 1
         assert data["pages"][1]["text"] == "Page two text"
         assert "Page one text" in data["text"]
+
+    def test_pdf_reports_partial_text(self):
+        result = PDFResult(
+            text="Page one", pages=[PDFPageResult(page=1, text="Page one", confidence=0.9)],
+            total_pages=6,
+        )
+        client = make_client(FeatureDummyOCR(pdf_result=result))
+        files = {"pdf": ("doc.pdf", b"%PDF-1.4 fake pdf bytes", "application/pdf")}
+
+        response = client.post("/v1/extract-text/pdf", files=files)
+
+        assert response.status_code == 200
+        assert response.json()["complete"] is False
+        assert response.json()["total_pages"] == 6
+        assert response.json()["total_pages_processed"] == 1
 
     def test_pdf_rejects_non_pdf_bytes(self):
         mock = FeatureDummyOCR()
