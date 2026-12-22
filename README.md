@@ -20,7 +20,7 @@ https://ocr-api-617924389427.us-central1.run.app/docs
 curl -X POST -F "image=@test_image.jpg" https://ocr-api-617924389427.us-central1.run.app/extract-text
 ```
 
-> Note: the live demo may run an older revision until the latest version is redeployed.
+> Note: the live Cloud Run demo scales to zero when idle (first request may take ~10–15s to cold-start) and currently runs v1.0.0 (core image OCR). Newer PDF, URL, and `/v1/analyze` LLM extraction features are on `main` and run locally via Docker or `uvicorn`.
 
 ---
 
